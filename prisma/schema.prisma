@@ -1,0 +1,129 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum CvLanguage {
+  ku
+  en
+  ar
+}
+
+enum CvStatus {
+  draft
+  generated
+  pending_payment
+  paid
+  exported
+}
+
+enum PaymentStatus {
+  pending
+  approved
+  rejected
+  refunded
+}
+
+enum CvSectionType {
+  personal_info
+  education
+  experience
+  skills
+  languages
+  certificates
+  projects
+  summary
+}
+
+model User {
+  id        String    @id @default(uuid()) @db.Uuid
+  fullName  String?   @map("full_name")
+  phone     String?
+  email     String?
+  city      String?
+  cvs       Cv[]
+  payments  Payment[]
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  @@index([phone])
+  @@index([email])
+  @@map("users")
+}
+
+model Cv {
+  id               String      @id @default(uuid()) @db.Uuid
+  userId           String      @map("user_id") @db.Uuid
+  language         CvLanguage
+  targetJob        String?     @map("target_job")
+  templateId       String?     @map("template_id") @db.Uuid
+  status           CvStatus    @default(draft)
+  generatedSummary String?     @map("generated_summary")
+  pdfUrl           String?     @map("pdf_url")
+  isPaid           Boolean     @default(false) @map("is_paid")
+  user             User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  template         Template?   @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  sections         CvSection[]
+  payments         Payment[]
+  createdAt        DateTime    @default(now()) @map("created_at")
+  updatedAt        DateTime    @updatedAt @map("updated_at")
+
+  @@index([userId])
+  @@index([status])
+  @@index([language])
+  @@map("cvs")
+}
+
+model CvSection {
+  id          String        @id @default(uuid()) @db.Uuid
+  cvId        String        @map("cv_id") @db.Uuid
+  sectionType CvSectionType @map("section_type")
+  content     Json
+  sortOrder   Int           @default(0) @map("sort_order")
+  cv          Cv            @relation(fields: [cvId], references: [id], onDelete: Cascade)
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  @@unique([cvId, sectionType], map: "cv_sections_cv_id_section_type_key")
+  @@index([cvId])
+  @@map("cv_sections")
+}
+
+model Template {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  slug        String   @unique
+  description String?
+  supportsRtl Boolean  @default(true) @map("supports_rtl")
+  previewUrl  String?  @map("preview_url")
+  isActive    Boolean  @default(true) @map("is_active")
+  cvs         Cv[]
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("templates")
+}
+
+model Payment {
+  id            String        @id @default(uuid()) @db.Uuid
+  userId        String        @map("user_id") @db.Uuid
+  cvId          String        @map("cv_id") @db.Uuid
+  amountIqd     Int           @map("amount_iqd")
+  method        String
+  transactionId String?       @map("transaction_id")
+  screenshotUrl String?       @map("screenshot_url")
+  status        PaymentStatus @default(pending)
+  adminNote     String?       @map("admin_note")
+  user          User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  cv            Cv            @relation(fields: [cvId], references: [id], onDelete: Restrict)
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  @@index([userId])
+  @@index([cvId])
+  @@index([status])
+  @@map("payments")
+}
